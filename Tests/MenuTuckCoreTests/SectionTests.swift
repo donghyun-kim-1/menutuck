@@ -93,6 +93,31 @@ struct LayoutTests {
         #expect(!LayoutIssue.alwaysHiddenDividerRightOfHiddenDivider.blocksCollapse)
     }
 
+    @Test func alwaysHiddenDividerBehindNotch() {
+        // Toggle and hidden divider on screen, the always-hidden divider dropped by macOS.
+        let layout = ControlItemLayout(frames: .init(toggle: rect(-533, 24), hiddenDivider: rect(-639, 16)))
+        let issues = layout.validate(alwaysHiddenEnabled: true)
+        #expect(issues == [.alwaysHiddenDividerNotVisible])
+        #expect(!issues[0].blocksCollapse)
+        #expect(layout.validate(alwaysHiddenEnabled: false).isEmpty)
+        let left = rect(-700, 24)
+        // A remembered always-hidden app is not demoted to hidden; others measure as usual.
+        #expect(layout.section(ofItemFrame: left, remembered: .alwaysHidden, alwaysHiddenEnabled: true) == .alwaysHidden)
+        #expect(layout.section(ofItemFrame: left, remembered: .visible, alwaysHiddenEnabled: true) == .hidden)
+        #expect(layout.section(ofItemFrame: left, remembered: nil, alwaysHiddenEnabled: true) == .hidden)
+        #expect(layout.section(ofItemFrame: left, remembered: .alwaysHidden, alwaysHiddenEnabled: false) == .hidden)
+        #expect(layout.section(ofItemFrame: rect(-400, 24), remembered: .alwaysHidden, alwaysHiddenEnabled: true) == .visible)
+        // With the divider on screen, measurement wins.
+        #expect(shownLayout.section(ofItemFrame: rect(1600, 30), remembered: .alwaysHidden, alwaysHiddenEnabled: true) == .visible)
+    }
+
+    @Test func measuringNeedsToggleAndHiddenDivider() {
+        #expect(ControlItemFrames(toggle: rect(-533, 24), hiddenDivider: rect(-639, 16)).canMeasureSections)
+        #expect(!ControlItemFrames(toggle: rect(-533, 24)).canMeasureSections)
+        #expect(!ControlItemFrames(hiddenDivider: rect(-639, 16)).canMeasureSections)
+        #expect(!ControlItemFrames().canMeasureSections)
+    }
+
     @Test func unknownPositionsAreReported() {
         #expect(ControlItemLayout(frames: .init()).validate(alwaysHiddenEnabled: true) == [.controlItemsNotLocated])
     }

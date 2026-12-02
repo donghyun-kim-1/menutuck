@@ -19,6 +19,7 @@ MainActor.assumeIsolated {
         : arguments.contains("--startup-test") ? .startupTest
         : arguments.contains("--floating-bar-search-test") ? .floatingBarSearchTest
         : arguments.contains("--layout-editor-test") ? .layoutEditorTest
+        : arguments.contains("--notification-center-test") ? .notificationCenterTest
         : arguments.contains("--diagnose") ? .diagnose : .normal
     let delegate = AppDelegate(mode: mode)
     app.delegate = delegate
@@ -61,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case floatingBarSearchTest
         /// `--layout-editor-test`: the settings arrangement editor on the real menu bar (reverted after).
         case layoutEditorTest
+        /// `--notification-center-test`: a click on the clock opens Notification Center while hiding.
+        case notificationCenterTest
     }
 
     private let mode: Mode
@@ -99,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .startupTest: Task { await controller.runStartupTestAndQuit() }
         case .floatingBarSearchTest: Task { await controller.runFloatingBarSearchTestAndQuit() }
         case .layoutEditorTest: Task { await controller.runLayoutEditorTestAndQuit() }
+        case .notificationCenterTest: Task { await controller.runNotificationCenterTestAndQuit() }
         }
     }
 

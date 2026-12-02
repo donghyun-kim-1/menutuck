@@ -100,4 +100,9 @@ public enum SystemMenuExtra {
         guard id.hasPrefix(prefix) else { return nil }
         return rawValuesBySuffix[String(id.dropFirst(prefix.count))]
     }
+
+    /// The clock, whose click opens Notification Center.
+    public static func isClock(identifier: String?) -> Bool {
+        rawValue(forIdentifier: identifier) == rawValuesBySuffix["clock"]
+    }
 }

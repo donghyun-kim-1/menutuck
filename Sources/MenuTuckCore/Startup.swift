@@ -11,11 +11,16 @@ public enum StartupReadiness {
     /// which section (labels can change between scans; apps and sections do not).
     public struct Snapshot: Equatable, Sendable {
         public var controlsLocated: Bool
+        /// The always-hidden section is on but its divider is not on screen (behind a notch, or
+        /// not added yet). Hiding still works from the toggle and the hidden divider.
+        public var alwaysHiddenDividerMissing: Bool
         public var blockingIssue: Bool
         public var placements: Set<String>
 
-        public init(controlsLocated: Bool, blockingIssue: Bool, placements: Set<String>) {
+        public init(controlsLocated: Bool, alwaysHiddenDividerMissing: Bool = false, blockingIssue: Bool,
+                    placements: Set<String>) {
             self.controlsLocated = controlsLocated
+            self.alwaysHiddenDividerMissing = alwaysHiddenDividerMissing
             self.blockingIssue = blockingIssue
             self.placements = placements
         }
@@ -25,7 +30,7 @@ public enum StartupReadiness {
         public init(controls: ControlItemFrames, issues: [LayoutIssue], alwaysHiddenEnabled: Bool,
                     items: [(owner: String, section: MenuBarSection)]) {
             controlsLocated = controls.toggle != nil && controls.hiddenDivider != nil
-                && (!alwaysHiddenEnabled || controls.alwaysHiddenDivider != nil)
+            alwaysHiddenDividerMissing = alwaysHiddenEnabled && controls.alwaysHiddenDivider == nil
             blockingIssue = issues.contains { $0 == .controlItemsNotLocated || $0.blocksCollapse }
             placements = Set(items.map { "\($0.owner)|\($0.section.rawValue)" })
         }
@@ -47,6 +52,10 @@ public enum StartupReadiness {
     /// Give up waiting after this long.
     public static let deadline: TimeInterval = 20
 
+    /// With the always-hidden divider missing, wait at least this long before collapsing: right
+    /// after login it may simply not be there yet. On a display with a notch it never appears.
+    public static let missingAlwaysHiddenDividerWait: TimeInterval = 4
+
     /// Waits between scans, growing (later attempts reuse the last one).
     static let retryDelays: [TimeInterval] = [0.4, 0.8, 1.2, 2, 3]
 
@@ -56,7 +65,9 @@ public enum StartupReadiness {
     ///   - attempt: 1 for the first scan.
     ///   - elapsed: seconds since the first scan started.
     public static func decide(current: Snapshot, previous: Snapshot?, attempt: Int, elapsed: TimeInterval) -> Decision {
-        if current.isUsable, let previous, previous == current { return .collapse }
+        if current.isUsable, let previous, previous == current,
+           !current.alwaysHiddenDividerMissing || elapsed >= missingAlwaysHiddenDividerWait
+        { return .collapse }
         if elapsed >= deadline { return current.isUsable ? .collapseBestEffort : .stayExpanded }
         let delay = retryDelays[min(max(attempt - 1, 0), retryDelays.count - 1)]
         return .retry(after: min(delay, max(deadline - elapsed, 0.1)))

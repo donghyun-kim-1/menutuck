@@ -47,12 +47,21 @@ struct StartupReadinessTests {
         #expect(StartupReadiness.decide(current: scan, previous: scan, attempt: 3, elapsed: 2) == .retry(after: 1.2))
     }
 
-    @Test func alwaysHiddenDividerRequiredOnlyWhenEnabled() {
+    @Test func missingAlwaysHiddenDividerStillUsable() {
         let noAlways = ControlItemFrames(toggle: controls.toggle, hiddenDivider: controls.hiddenDivider)
         let off = StartupReadiness.Snapshot(controls: noAlways, issues: [], alwaysHiddenEnabled: false, items: [])
         let on = StartupReadiness.Snapshot(controls: noAlways, issues: [], alwaysHiddenEnabled: true, items: [])
-        #expect(off.controlsLocated)
-        #expect(!on.controlsLocated)
+        #expect(off.controlsLocated && !off.alwaysHiddenDividerMissing)
+        #expect(on.controlsLocated && on.alwaysHiddenDividerMissing && on.isUsable)
+    }
+
+    @Test func missingAlwaysHiddenDividerWaitsALittleThenCollapses() {
+        let noAlways = ControlItemFrames(toggle: controls.toggle, hiddenDivider: controls.hiddenDivider)
+        let scan = snapshot([("a", .hidden)], controls: noAlways)
+        // Stable, but it may still be arriving: keep looking for a few seconds.
+        #expect(StartupReadiness.decide(current: scan, previous: scan, attempt: 2, elapsed: 1) == .retry(after: 0.8))
+        // Behind a notch it never comes: collapse with what is known.
+        #expect(StartupReadiness.decide(current: scan, previous: scan, attempt: 4, elapsed: 4.2) == .collapse)
     }
 
     @Test func blockingIssueWaits() {

@@ -106,6 +106,12 @@ struct GeneralSettingsView: View {
                     .disabled(!model.settings.alwaysHiddenSectionEnabled)
                 Toggle("항목 이미지 캡처 (화면 기록 권한 필요)", isOn: binding(\.captureItemImages))
                 Toggle("메뉴 막대 빈 곳을 클릭하면 보기/숨기기", isOn: binding(\.emptyMenuBarClickToggles))
+                if model.hidingBackend == .assessmentMode {
+                    Toggle(isOn: binding(\.clockOpensNotificationCenter)) {
+                        Text("시계를 클릭하면 알림 센터 열기")
+                        Text("macOS 27은 항목을 숨기는 동안 시계와 오른쪽 위 모서리 클릭을 막습니다. 켜 두면 MenuTuck이 클릭을 대신 전달합니다. 화면 기록 권한이 없으면 그 순간 숨긴 항목이 잠깐 보일 수 있습니다.")
+                    }
+                }
                 if model.hidingBackend == .assessmentMode, !AppLocation.isInApplicationsFolder {
                     Label("MenuTuck이 /Applications 밖에서 실행 중입니다. macOS 27은 이 경우 항목을 숨기는 동안 MenuTuck 토글(‹)도 함께 숨깁니다. /Applications로 옮겨 다시 실행하세요. 그때까지는 메뉴 막대 빈 곳 클릭이나 단축키로 펼치고, 펼치면 ‘항상 숨김’ 항목도 함께 보입니다.",
                           systemImage: "exclamationmark.triangle.fill")

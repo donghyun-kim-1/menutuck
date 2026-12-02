@@ -16,6 +16,10 @@ public struct MenuTuckSettings: Codable, Equatable, Sendable {
     /// Clicking an empty part of the menu bar shows/hides items. On macOS 27 this matters: while
     /// the system hides items for MenuTuck it also hides MenuTuck's own toggle.
     public var emptyMenuBarClickToggles: Bool
+    /// macOS 27 swallows a click on the clock (Notification Center) while it hides apps for
+    /// MenuTuck. When on, MenuTuck passes such a click on by withdrawing the request for a moment
+    /// (covering the bar with a still picture of it when it may capture the screen).
+    public var clockOpensNotificationCenter: Bool
 
     public static let autoHideDelayRange: ClosedRange<TimeInterval> = 0...120
 
@@ -29,9 +33,11 @@ public struct MenuTuckSettings: Codable, Equatable, Sendable {
         toggleHotKey: KeyCombo? = KeyCombo(keyCode: 0x2E, modifiers: [.control, .option, .command]),
         // ⌃⌥⌘B
         floatingBarHotKey: KeyCombo? = KeyCombo(keyCode: 0x0B, modifiers: [.control, .option, .command]),
-        emptyMenuBarClickToggles: Bool = true
+        emptyMenuBarClickToggles: Bool = true,
+        clockOpensNotificationCenter: Bool = true
     ) {
         self.emptyMenuBarClickToggles = emptyMenuBarClickToggles
+        self.clockOpensNotificationCenter = clockOpensNotificationCenter
         self.autoHideDelay = autoHideDelay
         self.alwaysHiddenSectionEnabled = alwaysHiddenSectionEnabled
         self.toggleOpensFloatingBar = toggleOpensFloatingBar
@@ -44,7 +50,7 @@ public struct MenuTuckSettings: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case autoHideDelay, alwaysHiddenSectionEnabled, toggleOpensFloatingBar,
              floatingBarIncludesAlwaysHidden, captureItemImages, toggleHotKey, floatingBarHotKey,
-             emptyMenuBarClickToggles
+             emptyMenuBarClickToggles, clockOpensNotificationCenter
     }
 
     public init(from decoder: Decoder) throws {
@@ -62,6 +68,8 @@ public struct MenuTuckSettings: Codable, Equatable, Sendable {
         captureItemImages = try c.decodeIfPresent(Bool.self, forKey: .captureItemImages) ?? d.captureItemImages
         emptyMenuBarClickToggles =
             try c.decodeIfPresent(Bool.self, forKey: .emptyMenuBarClickToggles) ?? d.emptyMenuBarClickToggles
+        clockOpensNotificationCenter =
+            try c.decodeIfPresent(Bool.self, forKey: .clockOpensNotificationCenter) ?? d.clockOpensNotificationCenter
         // An explicitly cleared shortcut is stored as null and must stay cleared.
         toggleHotKey = c.contains(.toggleHotKey)
             ? try c.decodeIfPresent(KeyCombo.self, forKey: .toggleHotKey) : d.toggleHotKey
@@ -77,6 +85,7 @@ public struct MenuTuckSettings: Codable, Equatable, Sendable {
         try c.encode(floatingBarIncludesAlwaysHidden, forKey: .floatingBarIncludesAlwaysHidden)
         try c.encode(captureItemImages, forKey: .captureItemImages)
         try c.encode(emptyMenuBarClickToggles, forKey: .emptyMenuBarClickToggles)
+        try c.encode(clockOpensNotificationCenter, forKey: .clockOpensNotificationCenter)
         try c.encode(toggleHotKey, forKey: .toggleHotKey)  // encodes null when cleared
         try c.encode(floatingBarHotKey, forKey: .floatingBarHotKey)
     }

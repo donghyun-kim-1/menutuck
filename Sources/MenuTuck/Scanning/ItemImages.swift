@@ -75,6 +75,31 @@ final class MenuBarImageCapturer {
         await captureStripsWithFrames().map(\.image)
     }
 
+    /// The menu bar strip of the display that contains `point` (global, top-left origin), with
+    /// the strip's own global frame.
+    func captureStrip(containing point: CGPoint) async -> (frame: CGRect, image: CGImage)? {
+        guard CGPreflightScreenCaptureAccess() else { return nil }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let display = content.displays.first(where: {
+                point.x >= $0.frame.minX && point.x <= $0.frame.maxX && point.y >= $0.frame.minY && point.y < $0.frame.maxY
+            }) else { return nil }
+            let info = await MainActor.run { Self.info(for: display.displayID) }
+            let config = SCStreamConfiguration()
+            config.sourceRect = CGRect(x: 0, y: 0, width: display.frame.width, height: info.menuBarHeight)
+            config.width = Int((display.frame.width * info.scale).rounded())
+            config.height = Int((info.menuBarHeight * info.scale).rounded())
+            config.showsCursor = false
+            let image = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: config)
+            let frame = CGRect(x: display.frame.minX, y: display.frame.minY, width: display.frame.width, height: info.menuBarHeight)
+            return (frame, image)
+        } catch {
+            Log.capture.error("Strip capture failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     /// Like `captureStrips`, with each display's global frame (top-left origin).
     func captureStripsWithFrames() async -> [(frame: CGRect, image: CGImage)] {
         guard CGPreflightScreenCaptureAccess() else { return [] }

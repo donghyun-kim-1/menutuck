@@ -167,6 +167,18 @@ final class AssessmentModeHiding: HidingBackend {
         session.invalidate()
         activePlan = nil
     }
+
+    /// Whether the system is hiding apps for MenuTuck right now.
+    var isConcealing: Bool { session.isActive }
+
+    /// Withdraws the system request for a moment. While it is active, macOS swallows a click on the
+    /// clock (Notification Center does not open); see `AppController.passClockClickThrough`.
+    /// The next `apply` asks again.
+    func suspend() {
+        guard session.isActive else { return }
+        session.invalidate()
+        record("suspend")
+    }
 }
 
 extension AppController {

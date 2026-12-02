@@ -74,6 +74,8 @@ enum EventActions {
         else { return }
         event.flags = flags
         if type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
+        // Lets MenuTuck's own clicks through its clock interceptor.
+        event.setIntegerValueField(.eventSourceUserData, value: ClockClickInterceptor.ownEventMarker)
         event.post(tap: .cghidEventTap)
     }
 

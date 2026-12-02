@@ -40,6 +40,16 @@ struct SettingsTests {
         #expect(settings.captureItemImages == false)
         #expect(settings.alwaysHiddenSectionEnabled == MenuTuckSettings().alwaysHiddenSectionEnabled)
         #expect(settings.toggleHotKey == MenuTuckSettings().toggleHotKey)
+        #expect(settings.clockOpensNotificationCenter)  // settings from before the option: on
+    }
+
+    @Test func clockOptionRoundTrip() {
+        let store = SettingsStore(store: MemoryStore())
+        var settings = MenuTuckSettings()
+        #expect(settings.clockOpensNotificationCenter)
+        settings.clockOpensNotificationCenter = false
+        store.save(settings)
+        #expect(store.load().clockOpensNotificationCenter == false)
     }
 
     @Test func corruptDataFallsBackToDefaults() {

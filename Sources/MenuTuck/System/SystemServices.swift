@@ -84,6 +84,36 @@ enum ScreenGeometry {
 import MenuTuckCore
 
 enum WindowList {
+    /// Frames of on-screen Notification Center windows (for diagnosis).
+    static func notificationCenterWindowFrames() -> [CGRect] {
+        let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui")
+            .map(\.processIdentifier))
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return info.compactMap { entry in
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+                  let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary else { return nil }
+            return CGRect(dictionaryRepresentation: boundsDict)
+        }
+    }
+
+    /// On-screen Notification Center panels. The open panel covers the screen (2560×1440 measured on
+    /// macOS 27.2); notification banners from the same process are far smaller and do not count.
+    static func notificationCenterPanelCount() -> Int {
+        let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui")
+            .map(\.processIdentifier))
+        guard !pids.isEmpty,
+              let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]]
+        else { return 0 }
+        return info.filter { entry in
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+                  let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict) else { return false }
+            return bounds.height > 400
+        }.count
+    }
+
     /// On-screen windows of one process (popovers and panels an item opens show up here).
     static func ownerWindowCount(pid: pid_t) -> Int {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)

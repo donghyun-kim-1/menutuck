@@ -83,6 +83,9 @@ final class AppController: NSObject {
     var simulatedLateScans = 0
     /// Test hook (`--simulate-missing-app=<bundle ID>`): scans never see this app during startup.
     var simulatedMissingApp: String?
+    /// Test hook (`--simulate-notch`): startup scans miss the always-hidden divider and everything
+    /// left of it, as on a notched display without room for them.
+    var simulatedNotch = false
 
     // MARK: Moves (see AppController+Actions)
 
@@ -94,6 +97,21 @@ final class AppController: NSObject {
     var moveLog: [String] = []
     /// Test hook: skip the drag itself, so the check afterwards sees the item where it was.
     var skipDragForTests = false
+
+    // Clock clicks while hiding (see AppController+NotificationCenter).
+    var isReplayingClockClick = false
+    /// MenuTuck's own replayed click must not start another replay.
+    var ignoreClockClicksUntil = Date.distantPast
+    var clockLog: [String] = []
+    let clockInterceptor = ClockClickInterceptor()
+    let menuBarCover = MenuBarCover()
+    /// Set by `start()`; diagnostic modes that never start leave the event tap off.
+    var isRunningNormally = false
+    /// Test hook (`--notification-center-test --raw`): leave clock clicks to the system.
+    var clockBridgeDisabledForTests = false
+    /// A clock click that came in while another was being handled.
+    var pendingClockClick: CGPoint?
+    var clockBridgeGeneration = 0
 
     // MARK: System hooks
 
@@ -140,7 +158,14 @@ final class AppController: NSObject {
             }
             self.setState(self.model.barState.toggled, source: "emptyClick")
         }
+        clickTrigger.onClockClick = { [weak self] point in
+            // Only when the interceptor is not running (it takes these clicks first otherwise).
+            guard let self, !self.clockInterceptor.isRunning else { return }
+            self.passClockClickThrough(at: point)
+        }
         clickTrigger.start()
+        isRunningNormally = true
+        startClockInterceptor()
         watchForRearrangement()
 
         Log.app.notice("Team ID: \(SigningInfo.teamIdentifier ?? "none", privacy: .public) · backend: \(self.hiding.kind.rawValue, privacy: .public) · in /Applications: \(AppLocation.isInApplicationsFolder)")
@@ -162,6 +187,8 @@ final class AppController: NSObject {
         pendingRescan?.cancel()
         hiding.stop()
         clickTrigger.stop()
+        clockInterceptor.stop()
+        menuBarCover.close()
         mouseMonitors.forEach(NSEvent.removeMonitor)
         mouseMonitors.removeAll()
         hotKeys.unregisterAll()
@@ -282,6 +309,7 @@ final class AppController: NSObject {
         model.hasScreenRecording = Permissions.hasScreenRecording
         if includeLoginItem { model.launchAtLogin = LoginItem.isEnabled }
         if !hadAccessibility, model.hasAccessibility { scheduleRescan(after: .milliseconds(200), scope: .full) }
+        if model.hasAccessibility, isRunningNormally, !clockInterceptor.isRunning { startClockInterceptor() }
     }
 
     private func startPermissionPolling() {

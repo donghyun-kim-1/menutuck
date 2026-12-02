@@ -88,6 +88,9 @@ extension AppController {
         let frames = ControlItemRole.classify(raw.filter(isOwn).map { ($0.identifier, $0.frame) })
         let layout = ControlItemLayout(frames: frames)
         let trustworthy = positionsAreTrustworthy
+        // Without the hidden divider every item would measure as shown; such a scan must not
+        // overwrite what is known (on a notched display the divider can drop off the bar).
+        let canMeasure = frames.canMeasureSections
         model.controlFrames = frames
         if trustworthy {
             model.layoutIssues = layout.validate(alwaysHiddenEnabled: model.settings.alwaysHiddenSectionEnabled)
@@ -106,22 +109,26 @@ extension AppController {
         let ids = MenuBarItemKey.uniqueStableIDs(keys)
         model.items = others.indices.map { index in
             let item = others[index], key = keys[index], id = ids[index]
-            let measured: MenuBarSection = frames.isEmpty ? .visible : layout.section(ofItemFrame: item.frame)
+            let remembered = rememberedSection(id: id, bundle: key.ownerBundleID)
+            // While the always-hidden divider is not on screen (notch), remembered always-hidden
+            // items stay there instead of being measured as merely hidden.
+            let measured: MenuBarSection = !canMeasure ? (remembered ?? .visible)
+                : layout.section(ofItemFrame: item.frame, remembered: remembered,
+                                 alwaysHiddenEnabled: model.settings.alwaysHiddenSectionEnabled)
             // Expanded (not "show all") with assessment mode: always-hidden items are still hidden by
             // the system, so their Accessibility frames are stale. Measuring them would move them to
             // another section and briefly reveal them. Keep what was measured while they were shown.
-            let remembered = rememberedSection(id: id, bundle: key.ownerBundleID)
             let staleWhileExpanded = hiding.kind == .assessmentMode && model.barState == .expanded
                 && remembered == .alwaysHidden
             return MenuBarItem(
                 id: id, key: key, element: item.element, pid: item.app.pid, frame: item.frame,
                 // Display uses the raw label (live values included); identity uses the normalised one.
                 displayName: DisplayNameResolver.displayName(identifier: key.identifier, label: labels[index], ownerName: key.ownerName),
-                section: trustworthy && !staleWhileExpanded ? measured : (remembered ?? measured)
+                section: trustworthy && canMeasure && !staleWhileExpanded ? measured : (remembered ?? measured)
             )
         }
-        if trustworthy, !frames.isEmpty { rememberSections() }
-        includeRetainedConcealedItems(measuredNow: trustworthy && !frames.isEmpty)
+        if trustworthy, canMeasure { rememberSections() }
+        includeRetainedConcealedItems(measuredNow: trustworthy && canMeasure)
         // Apps launched or quit while collapsed change what the system must hide.
         if hiding.kind == .assessmentMode, model.barState != .expandedAll { applyHiding() }
 
@@ -176,6 +183,10 @@ extension AppController {
     private func applyStartupSimulation(_ raw: [RawMenuBarItem], scope: ScanScope) -> [RawMenuBarItem] {
         var result = raw
         if let missing = simulatedMissingApp { result.removeAll { $0.app.bundleID == missing } }
+        if simulatedNotch,
+           let divider = result.first(where: { ControlItemRole(identifier: $0.identifier) == .alwaysHiddenDivider })?.frame {
+            result.removeAll { ControlItemRole(identifier: $0.identifier) == .alwaysHiddenDivider || $0.frame.midX < divider.minX }
+        }
         if simulatedLateScans > 0, scope == .full {
             simulatedLateScans -= 1
             let myPID = ProcessInfo.processInfo.processIdentifier

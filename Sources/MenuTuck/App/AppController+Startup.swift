@@ -47,7 +47,7 @@ extension AppController {
             let elapsed = Date().timeIntervalSince(began)
             let decision = StartupReadiness.decide(current: current, previous: previous, attempt: attempt, elapsed: elapsed)
             noteStartup(String(format: "#%d %.1fs 구분자=%@ 문제=%@ 앱·영역=%d 숨김앱=%d → %@",
-                               attempt, elapsed, current.controlsLocated ? "찾음" : "없음",
+                               attempt, elapsed, current.controlsLocated ? (current.alwaysHiddenDividerMissing ? "찾음(‖ 안 보임)" : "찾음") : "없음",
                                current.blockingIssue ? "있음" : "없음", current.placements.count,
                                concealedOwnerCount(), "\(decision)"))
             switch decision {

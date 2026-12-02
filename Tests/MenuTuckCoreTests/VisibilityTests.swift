@@ -89,6 +89,10 @@ struct VisibilityPlanTests {
         #expect(SystemMenuExtra.rawValue(forIdentifier: "com.apple.menuextra.siri") == nil)
         #expect(SystemMenuExtra.rawValue(forIdentifier: "com.vendor.battery") == nil)
         #expect(SystemMenuExtra.rawValue(forIdentifier: nil) == nil)
+        #expect(SystemMenuExtra.isClock(identifier: "com.apple.menuextra.clock"))
+        #expect(!SystemMenuExtra.isClock(identifier: "com.apple.menuextra.battery"))
+        #expect(!SystemMenuExtra.isClock(identifier: "com.vendor.clock"))
+        #expect(!SystemMenuExtra.isClock(identifier: nil))
     }
 }
 

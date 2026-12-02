@@ -88,6 +88,10 @@ public struct ControlItemFrames: Equatable, Sendable {
     }
 
     public var isEmpty: Bool { toggle == nil && hiddenDivider == nil && alwaysHiddenDivider == nil }
+
+    /// Sections can be measured from positions only with the toggle and the hidden divider on
+    /// screen. Otherwise every item would look shown.
+    public var canMeasureSections: Bool { toggle != nil && hiddenDivider != nil }
 }
 
 public enum LayoutIssue: String, Codable, Equatable, Sendable {
@@ -97,6 +101,10 @@ public enum LayoutIssue: String, Codable, Equatable, Sendable {
     case alwaysHiddenDividerRightOfHiddenDivider
     /// MenuTuck could not locate its own items (usually no Accessibility permission yet).
     case controlItemsNotLocated
+    /// The toggle and the hidden divider are on screen but the always-hidden divider is not
+    /// (on a display with a notch, macOS drops items that do not fit). Apps remembered in the
+    /// always-hidden section keep that section.
+    case alwaysHiddenDividerNotVisible
 
     public var message: String {
         switch self {
@@ -106,6 +114,8 @@ public enum LayoutIssue: String, Codable, Equatable, Sendable {
             "항상 숨김 구분자(‖)가 숨김 구분자(|)보다 오른쪽에 있습니다. ⌘를 누른 채 왼쪽으로 옮겨 주세요."
         case .controlItemsNotLocated:
             "MenuTuck 항목의 위치를 찾지 못했습니다. 손쉬운 사용 권한을 확인해 주세요."
+        case .alwaysHiddenDividerNotVisible:
+            "항상 숨김 구분자(‖)가 메뉴 막대에 보이지 않습니다(노치가 있는 화면에서 공간이 부족할 때). ‘항상 숨김’ 앱은 마지막으로 확인한 영역대로 숨기고, 구분자가 다시 보이면 새로 측정합니다."
         }
     }
 
@@ -134,6 +144,9 @@ public struct ControlItemLayout: Equatable, Sendable {
         {
             issues.append(.alwaysHiddenDividerRightOfHiddenDivider)
         }
+        if alwaysHiddenEnabled, frames.toggle != nil, frames.hiddenDivider != nil, frames.alwaysHiddenDivider == nil {
+            issues.append(.alwaysHiddenDividerNotVisible)
+        }
         return issues
     }
 
@@ -144,6 +157,16 @@ public struct ControlItemLayout: Equatable, Sendable {
         if let always = frames.alwaysHiddenDivider, x < always.minX { return .alwaysHidden }
         if let hidden = frames.hiddenDivider, x < hidden.minX { return .hidden }
         return .visible
+    }
+
+    /// Like `section(ofItemFrame:)`, but while the always-hidden divider cannot be seen, an item on
+    /// the hidden side keeps a remembered always-hidden section instead of being demoted to hidden.
+    public func section(ofItemFrame frame: CGRect, remembered: MenuBarSection?, alwaysHiddenEnabled: Bool) -> MenuBarSection {
+        let measured = section(ofItemFrame: frame)
+        if measured == .hidden, alwaysHiddenEnabled, frames.alwaysHiddenDivider == nil, remembered == .alwaysHidden {
+            return .alwaysHidden
+        }
+        return measured
     }
 }
 

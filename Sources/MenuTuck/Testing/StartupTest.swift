@@ -1,11 +1,12 @@
 import AppKit
 import MenuTuckCore
 
-/// `MenuTuck --startup-test [--simulate-late-items=N] [--simulate-missing-app=<bundle ID>|auto]`:
+/// `MenuTuck --startup-test [--simulate-late-items=N] [--simulate-missing-app=<bundle ID>|auto] [--simulate-notch]`:
 /// launches the normal way and checks that the startup collapse hid every app that belongs in a
 /// hidden section, compared with a full scan made afterwards. The options make the startup scans
 /// incomplete on purpose: N scans that miss every other app, or one hidden app never seen at all
-/// (then only the sections remembered from the previous launch can hide it).
+/// (then only the sections remembered from the previous launch can hide it), or the always-hidden
+/// divider and its apps dropped off the bar as on a notched display.
 /// Output: ~/Library/Logs/MenuTuck/startup-<timestamp>.txt.
 extension AppController {
     func runStartupTestAndQuit() async {
@@ -19,6 +20,8 @@ extension AppController {
         if let missing = value("simulate-missing-app") {
             simulatedMissingApp = missing == "auto" ? rememberedConcealed.first : missing
         }
+        simulatedNotch = arguments.contains("--simulate-notch")
+        let alwaysHiddenBefore = bundleSectionMemory.filter { $0.value == .alwaysHidden && running.contains($0.key) }.keys.sorted()
 
         var lines: [String] = []
         var failures = 0
@@ -30,6 +33,7 @@ extension AppController {
         note("저장된 숨김 앱(실행 중): \(rememberedConcealed.count)개")
         if simulatedLateScans > 0 { note("모의: 처음 \(simulatedLateScans)번 스캔에서 앱 절반 누락") }
         if let missing = simulatedMissingApp { note("모의: 시작 중 스캔에서 \(missing) 항상 누락") }
+        if simulatedNotch { note("모의: 시작 중 스캔에서 항상 숨김 구분자와 그 왼쪽 항목 누락(노치)") }
 
         suspendAutoHideForTests = true
         let launchedAt = Date()
@@ -41,6 +45,13 @@ extension AppController {
         startupLog.forEach { note("  \($0)") }
 
         let attempts = startupLog.filter { $0.hasPrefix("#") }.count
+        if simulatedNotch {
+            let kept = alwaysHiddenBefore.filter { bundleSectionMemory[$0] == .alwaysHidden }
+            check(kept.count == alwaysHiddenBefore.count,
+                  "‘항상 숨김’ 앱 기억 유지 (\(kept.count)/\(alwaysHiddenBefore.count))")
+            check(startupLog.contains { $0.contains("‖ 안 보임") && $0.hasSuffix("collapse") },
+                  "항상 숨김 구분자 없이도 접음")
+        }
         check(stateAfterStartup == .collapsed, "시작 후 접힘")
         check(attempts >= 2 + simulatedLateScans, "같은 배치가 두 번 연속 확인된 뒤에 접음 (스캔 \(attempts)회)")
 
