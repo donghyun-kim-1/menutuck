@@ -61,6 +61,8 @@ final class AppController: NSObject {
     /// What is on disk, to write only when something changed.
     var persistedSections: [String: MenuBarSection] = [:]
     var imageCapturedAt: [String: Date] = [:]
+    /// Tries in a row whose two shots differed while the item stayed put (see `CaptureCheck`).
+    var imageChangingCount: [String: Int] = [:]
     /// Items last measured in a concealed section. While the system hides their app it also drops
     /// them from Accessibility, so they are kept here for the floating bar and the item list.
     var retainedConcealedItems: [String: MenuBarItem] = [:]
@@ -112,6 +114,11 @@ final class AppController: NSObject {
     /// A clock click that came in while another was being handled.
     var pendingClockClick: CGPoint?
     var clockBridgeGeneration = 0
+    /// Until then, Notification Center is going away after a click let through to close it.
+    var notificationCenterClosingUntil = Date.distantPast
+    /// Pictures of the bars taken while the pointer rests near the clock, ready for the cover.
+    var coverPrecapture: CoverPrecapture?
+    var isPrecapturingCover = false
 
     // MARK: System hooks
 
@@ -166,6 +173,7 @@ final class AppController: NSObject {
         clickTrigger.start()
         isRunningNormally = true
         startClockInterceptor()
+        watchClockHover()
         watchForRearrangement()
 
         Log.app.notice("Team ID: \(SigningInfo.teamIdentifier ?? "none", privacy: .public) · backend: \(self.hiding.kind.rawValue, privacy: .public) · in /Applications: \(AppLocation.isInApplicationsFolder)")

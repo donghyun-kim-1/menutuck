@@ -171,6 +171,9 @@ final class AssessmentModeHiding: HidingBackend {
     /// Whether the system is hiding apps for MenuTuck right now.
     var isConcealing: Bool { session.isActive }
 
+    /// The last request, suspension or applied answer: the bar redraws after each.
+    var lastActivityAt: Date? { events.last?.at }
+
     /// Withdraws the system request for a moment. While it is active, macOS swallows a click on the
     /// clock (Notification Center does not open); see `AppController.passClockClickThrough`.
     /// The next `apply` asks again.

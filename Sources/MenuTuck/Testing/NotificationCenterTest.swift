@@ -47,8 +47,56 @@ extension AppController {
         let pointerAtStart = CGEvent(source: nil)?.location
         defer { if let pointerAtStart { CGWarpMouseCursorPosition(pointerAtStart) } }
         var failures = 0
-        let steps: [(String, CGPoint, Bool)] = [("시계로 열기", point, true), ("시계로 닫기", point, false),
-                                                 ("모서리로 열기", corner, true), ("모서리로 닫기", corner, false)]
+
+        // Baseline: how long the system itself takes, with nothing hidden.
+        if !raw, !CommandLine.arguments.contains("--skip-baseline") {
+            setState(.expandedAll, source: "test")
+            try? await Task.sleep(for: .milliseconds(1500))
+            let start = Date()
+            Self.userClick(at: point)
+            var seen: TimeInterval?
+            while Date().timeIntervalSince(start) < 2, seen == nil {
+                if WindowList.notificationCenterPanelCount() > 0 { seen = Date().timeIntervalSince(start) }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            note("기준(숨김 없음) 열림: \(seen.map { String(format: "%.2f초", $0) } ?? "확인 안 됨")")
+            try? await Task.sleep(for: .milliseconds(800))
+            Self.userClick(at: point)
+            try? await Task.sleep(for: .milliseconds(1000))
+            setState(.collapsed, source: "test")
+            try? await Task.sleep(for: .milliseconds(1500))
+        }
+
+        // `--hold-probe`: open once, then only watch (no clicks) and log every change.
+        if CommandLine.arguments.contains("--hold-probe") {
+            for attempt in 1...3 {
+                let eventsBefore = hidingEvents.count
+                let start = Date()
+                Self.userClick(at: point)
+                var open = WindowList.notificationCenterPanelCount() > 0
+                var changes: [String] = []
+                while Date().timeIntervalSince(start) < 8 {
+                    try? await Task.sleep(for: .milliseconds(20))
+                    let now = WindowList.notificationCenterPanelCount() > 0
+                    if now != open {
+                        open = now
+                        changes.append(String(format: "%@ %.2f초", now ? "열림" : "닫힘", Date().timeIntervalSince(start)))
+                    }
+                }
+                let events = hidingEvents.dropFirst(eventsBefore).map { String(format: "%@ %.2f", $0.kind.prefix(12) as CVarArg, $0.at.timeIntervalSince(start)) }
+                note("관찰 \(attempt): \(changes.joined(separator: " → ")) | 숨김 요청: \(events.joined(separator: ", "))")
+                if WindowList.notificationCenterPanelCount() > 0 { Self.userClick(at: point) }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            note("기록: " + clockLog.joined(separator: " | "))
+            return finish(lines, name: "notification-center")
+        }
+
+        let rounds = CommandLine.arguments.first { $0.hasPrefix("--repeat=") }.flatMap { Int($0.dropFirst(9)) } ?? 1
+        let oneRound: [(String, CGPoint, Bool)] = [("시계로 열기", point, true), ("시계로 닫기", point, false),
+                                                    ("모서리로 열기", corner, true), ("모서리로 닫기", corner, false)]
+        let round = CommandLine.arguments.contains("--clock-only") ? Array(oneRound.prefix(2)) : oneRound
+        let steps = Array(repeating: round, count: rounds).flatMap { $0 }
         for (step, target, wantOpen) in steps {
             let eventsBefore = hidingEvents.count
             let panelsAtStart = WindowList.notificationCenterPanelCount()
@@ -74,9 +122,11 @@ extension AppController {
             let suspendAt = events.first { $0.kind == "suspend" }?.at
             let reAt = events.first { $0.kind.hasPrefix("activate") }?.at
             let gap = suspendAt.flatMap { s in reAt.map { String(format: "%.0f ms", $0.timeIntervalSince(s) * 1000) } } ?? "-"
-            let ok = seenAfter != nil && concealing() && pointerMoved < 2
+            // It must still be in the wanted state at the end (not opened and closed again).
+            let stayed = (WindowList.notificationCenterPanelCount() > 0) == wantOpen
+            let ok = seenAfter != nil && stayed && concealing() && pointerMoved < 2
             if !ok { failures += 1 }
-            note("\(step): \(ok ? "PASS" : "FAIL") — 알림 센터 \(wantOpen ? "열림" : "닫힘") \(seenAfter.map { String(format: "%.2f초", $0) } ?? "확인 안 됨"), 숨김 다시 켜짐: \(concealing()), 숨김 해제 시간: \(gap), 아이콘 열 최대 \(peak)/기준 \(baseline ?? -1)\(flashed ? " → 숨긴 항목이 보임" : " → 깜빡임 없음"), 커서 이동 \(Int(pointerMoved))pt")
+            note("\(step): \(ok ? "PASS" : "FAIL") — 알림 센터 \(wantOpen ? "열림" : "닫힘") \(seenAfter.map { String(format: "%.2f초", $0) } ?? "확인 안 됨")\(stayed ? "" : " 뒤 되돌아감"), 숨김 다시 켜짐: \(concealing()), 숨김 해제 시간: \(gap), 아이콘 열 최대 \(peak)/기준 \(baseline ?? -1)\(flashed ? " → 숨긴 항목이 보임" : " → 깜빡임 없음"), 커서 이동 \(Int(pointerMoved))pt")
             try? await Task.sleep(for: .milliseconds(800))
         }
         // Two quick clicks: the second must not be lost (open, then close again).

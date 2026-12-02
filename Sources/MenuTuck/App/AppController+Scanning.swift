@@ -137,6 +137,7 @@ extension AppController {
             // Only pictures of items that still exist stay in memory (the disk cache keeps the rest).
             model.images = model.images.filter { currentIDs.contains($0.key) }
             imageCapturedAt = imageCapturedAt.filter { currentIDs.contains($0.key) }
+            imageChangingCount = imageChangingCount.filter { currentIDs.contains($0.key) }
         }
         for item in model.items where model.images[item.id] == nil {
             if let cached = imageCache.image(for: item.id) { model.images[item.id] = cached }
@@ -201,24 +202,63 @@ extension AppController {
 
     /// Photographs shown items whose picture is missing or older than `ImageRefreshPolicy.maxAge`.
     /// Skips ScreenCaptureKit entirely when there is nothing to do, which is the common case.
+    ///
+    /// Only once the bar has settled (see `CaptureCheck`): not right after an expand, a collapse or
+    /// a hiding request, and not while Notification Center or the clock cover is over the bar.
     func captureVisibleItemImages() async {
         let now = Date()
-        let shown = model.barState.revealedSections
-        let targets = model.items
+        let state = model.barState
+        let shown = state.revealedSections
+        let candidates = model.items
             .filter { shown.contains($0.section) && ImageRefreshPolicy.needsCapture(lastCapturedAt: imageCapturedAt[$0.id], now: now) }
-            .map { MenuBarImageCapturer.Target(id: $0.id, frame: $0.frame) }
-        guard !targets.isEmpty else { return }
-        let crops = await capturer.capture(targets)
-        for (id, crop) in crops {
+        guard !candidates.isEmpty else { return }
+        guard !isMenuBarCovered else {
+            Log.capture.debug("Capture skipped: menu bar covered")
+            return
+        }
+        if case .wait(let remaining) = captureReadiness(now: now) {
+            Log.capture.debug("Capture deferred \(Int(remaining * 1000)) ms: menu bar settling")
+            // Startup scans again by itself; elsewhere one more scan measures the settled layout.
+            if isStartupSettled { scheduleRescan(after: .milliseconds(Int(remaining * 1000) + 50), scope: .known) }
+            return
+        }
+        let targets = candidates.map {
+            MenuBarImageCapturer.Target(id: $0.id, frame: $0.frame, element: $0.element,
+                                        mayChange: imageChangingCount[$0.id, default: 0] >= CaptureCheck.acceptChangingAfter)
+        }
+        let outcome = await capturer.capture(targets)
+        // The bar changed while the shots were taken: none of them can be trusted.
+        guard model.barState == state, !isMenuBarCovered, captureReadiness(now: Date()) == .ready else {
+            Log.capture.debug("Capture discarded: menu bar changed meanwhile")
+            return
+        }
+        for (id, crop) in outcome.crops {
             model.images[id] = imageCache.store(crop, for: id)
             imageCapturedAt[id] = now
+            imageChangingCount[id] = nil
         }
+        for id in outcome.changing { imageChangingCount[id, default: 0] += 1 }
+        if !outcome.changing.isEmpty || !outcome.rejected.isEmpty {
+            Log.capture.debug("Capture kept \(outcome.crops.count), changing \(outcome.changing.count), rejected \(outcome.rejected.count)")
+        }
+    }
+
+    /// Something is drawn over the menu bar: Notification Center, or the still picture shown while
+    /// a clock click is passed on.
+    var isMenuBarCovered: Bool {
+        isReplayingClockClick || menuBarCover.isShown || WindowList.notificationCenterPanelCount() > 0
+    }
+
+    func captureReadiness(now: Date) -> CaptureCheck.Readiness {
+        CaptureCheck.readiness(
+            changes: [debouncer.lastChange, (hiding as? AssessmentModeHiding)?.lastActivityAt], now: now)
     }
 
     func clearImageCache() {
         imageCache.removeAll()
         model.images.removeAll()
         imageCapturedAt.removeAll()
+        imageChangingCount.removeAll()
         Task { await rescan(scope: .known) }
     }
 

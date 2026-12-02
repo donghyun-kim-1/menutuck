@@ -21,6 +21,9 @@ final class ClockClickInterceptor {
     private var swallowingUp = false
 
     var isRunning: Bool { tap != nil }
+    /// The last left mouse-down the user made anywhere (for telling apart a close the user asked
+    /// for from one the system made).
+    private(set) var lastUserMouseDownAt: Date?
 
     /// Returns false when the tap cannot be created (no Accessibility permission).
     @discardableResult
@@ -60,9 +63,11 @@ final class ClockClickInterceptor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         case .leftMouseDown:
-            guard event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMarker,
-                  shouldIntercept(event.location)
-            else { return Unmanaged.passUnretained(event) }
+            guard event.getIntegerValueField(.eventSourceUserData) != Self.ownEventMarker else {
+                return Unmanaged.passUnretained(event)
+            }
+            lastUserMouseDownAt = Date()
+            guard shouldIntercept(event.location) else { return Unmanaged.passUnretained(event) }
             swallowingUp = true
             let point = event.location
             DispatchQueue.main.async { [weak self] in

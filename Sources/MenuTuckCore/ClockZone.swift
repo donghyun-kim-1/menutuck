@@ -36,6 +36,15 @@ public struct ClockZone: Equatable, Sendable {
         return point.x >= screen.maxX - insetFromRight
     }
 
+    /// Whether `point` is in the zone or within `margin` of it (left of it, or below the bar): the
+    /// pointer is on its way to the clock.
+    public func isNear(_ point: CGPoint, screens: [CGRect], menuBarHeight: CGFloat, margin: CGFloat) -> Bool {
+        screens.contains { screen in
+            point.x >= screen.maxX - insetFromRight - margin && point.x <= screen.maxX
+                && point.y >= screen.minY && point.y < screen.minY + menuBarHeight + margin
+        }
+    }
+
     /// The centre of the clock in the menu bar `point` is in (where a replayed click goes).
     public func clockCentre(near point: CGPoint, screens: [CGRect], menuBarHeight: CGFloat) -> CGPoint? {
         guard let screen = Self.screen(containing: point, screens: screens, menuBarHeight: menuBarHeight) else { return nil }

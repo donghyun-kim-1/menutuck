@@ -43,4 +43,14 @@ struct ClockZoneTests {
         #expect(ClockZone(clock: CGRect(x: 100, y: 4, width: 141, height: 22), screen: main) == nil)
         #expect(ClockZone(clock: .zero, screen: main) == nil)
     }
+
+    @Test func pointerNearTheClock() {
+        let near = { (x: CGFloat, y: CGFloat) in zone.isNear(CGPoint(x: x, y: y), screens: screens, menuBarHeight: barHeight, margin: 120) }
+        #expect(near(2450, 15))       // on the clock
+        #expect(near(2300, 15))       // a little left of it
+        #expect(near(2450, 100))      // just below the bar
+        #expect(near(-100, 440))      // the built-in display's clock area
+        #expect(!near(2100, 15))      // far left
+        #expect(!near(2450, 300))     // far below
+    }
 }

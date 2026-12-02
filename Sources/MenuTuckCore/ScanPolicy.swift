@@ -66,3 +66,68 @@ public enum ImageRefreshPolicy {
         return now.timeIntervalSince(lastCapturedAt) >= maxAge
     }
 }
+
+/// Whether a picture of an item can be trusted. After the bar changes (expand, collapse, a new
+/// hiding request) items slide and fade in for a while, and their reported frames can point at
+/// whatever is drawn there before they arrive. Pictures taken then are smeared or show something
+/// else, and they would stay cached until the item is shown again.
+public enum CaptureCheck {
+    /// How long the bar takes to settle after a change (measured on macOS 27.2: under a second).
+    public static let quietPeriod: TimeInterval = 1.2
+    /// Pause between the two shots compared by `isStill`.
+    public static let secondShotDelay: TimeInterval = 0.15
+    /// An item whose picture keeps changing although its frame stays put (a live graph, an
+    /// animated icon) is accepted after this many tries in a row.
+    public static let acceptChangingAfter = 3
+
+    public enum Readiness: Equatable, Sendable {
+        case ready
+        /// Try again after this many seconds.
+        case wait(TimeInterval)
+    }
+
+    /// - Parameter changes: when the bar last changed in any way (nil: never).
+    public static func readiness(changes: [Date?], now: Date) -> Readiness {
+        let latest = changes.compactMap { $0 }.max()
+        guard let latest else { return .ready }
+        let remaining = quietPeriod - now.timeIntervalSince(latest)
+        return remaining > 0 ? .wait(remaining) : .ready
+    }
+
+    /// Two shots of the same spot, RGBA 8 bits per channel and the same size. A moving or fading
+    /// item changes a large part of its pixels in a few frames; a still one changes none.
+    public static func isStill(_ first: [UInt8], _ second: [UInt8],
+                               pixelThreshold: Int = 24, maxChangedFraction: Double = 0.02) -> Bool {
+        guard first.count == second.count, first.count >= 4 else { return false }
+        var changed = 0
+        var index = 0
+        while index + 3 < first.count {
+            var difference = 0
+            for channel in 0..<4 {
+                difference = max(difference, abs(Int(first[index + channel]) - Int(second[index + channel])))
+            }
+            if difference > pixelThreshold { changed += 1 }
+            index += 4
+        }
+        return Double(changed) / Double(first.count / 4) <= maxChangedFraction
+    }
+
+    /// A picture with the background removed must keep something: an empty one means the item was
+    /// not drawn where its frame said. RGBA 8 bits per channel.
+    public static func hasContent(_ pixels: [UInt8], minimumFraction: Double = 0.02) -> Bool {
+        guard pixels.count >= 4 else { return false }
+        var visible = 0
+        var index = 3
+        while index < pixels.count {
+            if pixels[index] > 32 { visible += 1 }
+            index += 4
+        }
+        return Double(visible) / Double(pixels.count / 4) >= minimumFraction
+    }
+
+    /// The frame read again after the shots must match the one the crop was cut from.
+    public static func isSameFrame(_ before: CGRect, _ after: CGRect, tolerance: CGFloat = 1) -> Bool {
+        abs(before.minX - after.minX) <= tolerance && abs(before.minY - after.minY) <= tolerance
+            && abs(before.width - after.width) <= tolerance && abs(before.height - after.height) <= tolerance
+    }
+}
