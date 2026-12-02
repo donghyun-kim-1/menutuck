@@ -41,5 +41,6 @@ if [[ -n "${NOTARY_PROFILE:-}" ]]; then
 fi
 
 hdiutil verify -quiet "$DMG"
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+# File name only, so the checksum file can be published without the local path.
+(cd "$OUT" && shasum -a 256 "$(basename "$DMG")") | tee "$DMG.sha256"
 echo "$DMG"
