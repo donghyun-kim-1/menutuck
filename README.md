@@ -39,6 +39,10 @@ macOS 27에서는 반드시 `/Applications`에서 실행하세요(아래 "한계
 - `UNIVERSAL=1 Scripts/build-app.sh`: arm64 + x86_64 유니버설 빌드.
 - `SIGN_IDENTITY="Developer ID Application: …" Scripts/build-app.sh`: 실제 인증서로 서명.
   ad-hoc 서명은 빌드할 때마다 바뀌어서 macOS가 손쉬운 사용·화면 기록 권한을 다시 요구할 수 있습니다.
+- `Scripts/make-dmg.sh`: 유니버설 빌드를 끌어다 놓아 설치하는 `build/MenuTuck-<버전>.dmg`로 만듭니다.
+  `NOTARY_PROFILE`과 Developer ID 인증서를 주면 공증까지 합니다. 공증하지 않은 이미지는 다른 Mac에서
+  처음 열 때 오른쪽 클릭 › 열기가 필요합니다.
+- `Scripts/make-icon.sh`: `Packaging/AppIcon.svg`에서 `Packaging/AppIcon.icns`를 다시 만듭니다(Google Chrome 필요).
 
 ### 권한
 

@@ -540,12 +540,14 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "menubar.dock.rectangle")
-                .font(.system(size: 44))
-                .foregroundStyle(.tint)
+            // The bundle's AppIcon.icns, the same icon Finder and the Dock show.
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 96, height: 96)
+                .accessibilityHidden(true)
             Text("MenuTuck").font(.title.bold())
             Text("버전 \(version)").foregroundStyle(.secondary)
-            Text("메뉴 막대 항목을 숨김·항상 숨김 영역으로 나눠 정리하는 작은 앱입니다. 공개 macOS API만 사용합니다.")
+            Text("메뉴 막대 항목을 숨김·항상 숨김 영역으로 나눠 정리하는 작은 앱입니다. macOS 27에서는 앱 숨기기에 시스템의 비공개 기능을 쓰고, 그 밖에는 공개 macOS API만 사용합니다.")
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
             HStack {
