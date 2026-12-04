@@ -29,7 +29,7 @@ echo "==> creating $DMG"
 hdiutil create -quiet -volname "MenuTuck $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG"
 
 # Sign the image with the same identity as the app.
-IDENTITY="$(codesign -dvv "$APP" 2>&1 | awk -F= '/^Authority=/ {print $2; exit}')"
+IDENTITY="$(codesign -dvv "$APP" 2>&1 | awk -F= '/^Authority=/ && !found {print $2; found = 1}')"
 if [[ -n "$IDENTITY" ]]; then
   codesign --force --timestamp=none --sign "$IDENTITY" "$DMG"
 fi

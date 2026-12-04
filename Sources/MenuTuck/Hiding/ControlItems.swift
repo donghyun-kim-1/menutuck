@@ -40,7 +40,6 @@ final class ControlItems: NSObject {
         toggle.button?.setAccessibilityLabel("MenuTuck: 숨긴 항목 보기/숨기기")
         hiddenDivider.button?.setAccessibilityLabel("MenuTuck 숨김 구분자")
         alwaysHiddenDivider.button?.setAccessibilityLabel("MenuTuck 항상 숨김 구분자")
-        toggle.button?.toolTip = "클릭: 숨긴 항목 보기/숨기기 · ⌥클릭: 모두 보기 · 우클릭: 메뉴"
     }
 
     private static func makeItem(_ role: ControlItemRole, length: CGFloat) -> NSStatusItem {
