@@ -112,9 +112,30 @@ final class ControlItems: NSObject {
             || event?.modifierFlags.contains(.control) == true
         if isSecondary, let menu = menuBuilder?() {
             showMenu(menu)
+            if let event { endPressTracking(of: sender, pressedWith: event) }
         } else {
             onPrimaryClick?(event?.modifierFlags.contains(.option) == true)
         }
+    }
+
+    /// The action runs on press, inside the button's own tracking of that press, and the menu opened
+    /// from it takes the release. The button would then keep waiting for a release that never comes,
+    /// leaving the main run loop in event-tracking mode, where default-mode timers (auto-hide) never
+    /// fire. Hands that tracking the release it is waiting for.
+    private func endPressTracking(of button: NSStatusBarButton, pressedWith press: NSEvent) {
+        let releaseType: NSEvent.EventType
+        switch press.type {
+        case .leftMouseDown: releaseType = .leftMouseUp
+        case .rightMouseDown: releaseType = .rightMouseUp
+        default: return
+        }
+        guard let release = NSEvent.mouseEvent(
+            with: releaseType, location: press.locationInWindow, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: button.window?.windowNumber ?? press.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+        ) else { return }
+        NSApp.postEvent(release, atStart: true)
     }
 
     /// A slim vertical bar (or two) drawn as a template image.

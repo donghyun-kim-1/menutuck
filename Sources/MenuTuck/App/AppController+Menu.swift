@@ -5,7 +5,9 @@ import MenuTuckCore
 extension AppController {
     func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        if let issue = model.layoutIssues.first(where: { $0 != .controlItemsNotLocated }) {
+        // A notch hiding the always-hidden divider is expected and handled; it is not worth a warning here.
+        let quiet: Set<LayoutIssue> = [.controlItemsNotLocated, .alwaysHiddenDividerNotVisible]
+        if let issue = model.layoutIssues.first(where: { !quiet.contains($0) }) {
             let warning = NSMenuItem(title: "⚠︎ \(issue.message)", action: nil, keyEquivalent: "")
             warning.isEnabled = false
             menu.addItem(warning)

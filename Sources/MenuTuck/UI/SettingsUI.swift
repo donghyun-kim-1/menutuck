@@ -263,7 +263,10 @@ struct ItemsSettingsView: View {
         if let feedback = model.moveFeedback {
             FeedbackBanner(outcome: feedback.outcome) { model.moveFeedback = nil }
         }
-        ForEach(model.layoutIssues.filter { model.hidingBackend == .dividerLength || $0 != .hiddenDividerRightOfToggle }, id: \.self) { issue in
+        // A notch hiding the always-hidden divider is expected and handled: no warning.
+        ForEach(model.layoutIssues.filter {
+            $0 != .alwaysHiddenDividerNotVisible && (model.hidingBackend == .dividerLength || $0 != .hiddenDividerRightOfToggle)
+        }, id: \.self) { issue in
             Label(issue.message, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .font(.callout)

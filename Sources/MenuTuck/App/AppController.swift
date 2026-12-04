@@ -123,6 +123,7 @@ final class AppController: NSObject {
     // MARK: System hooks
 
     var observers: [NSObjectProtocol] = []
+    var runningAppsObservation: NSKeyValueObservation?
     var permissionTimer: Timer?
     var mouseMonitors: [Any] = []
 
@@ -208,6 +209,7 @@ final class AppController: NSObject {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
         observers.removeAll()
+        runningAppsObservation = nil
     }
 
     // MARK: State
@@ -333,10 +335,20 @@ final class AppController: NSObject {
     }
 
     private func observeSystem() {
+        // Launches and quits come from the running-app list itself: the workspace's launch and
+        // terminate notifications leave out menu-bar-only (LSUIElement) apps, which are most of the
+        // apps that put items in the menu bar.
+        runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications, options: [.old, .new]) { [weak self] _, change in
+            // Background-only apps cannot show menu bar items (see ScanScope).
+            let launched = (change.newValue ?? []).filter { $0.activationPolicy != .prohibited }.map(\.bundleIdentifier)
+            let quit = (change.oldValue ?? []).filter { $0.activationPolicy != .prohibited }.count
+            guard !launched.isEmpty || quit > 0 else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.runningAppsChanged(launched: launched) }
+            }
+        }
         let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
-                     NSWorkspace.didWakeNotification, NSWorkspace.activeSpaceDidChangeNotification]
-        {
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.scheduleRescan(after: .seconds(1), scope: .full) }
             })
@@ -346,6 +358,25 @@ final class AppController: NSObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRescan(after: .seconds(1), scope: .full) }
         })
+    }
+
+    /// While the system hides apps, one it has not been told to allow stays hidden. A newly launched
+    /// app (or a new process of a relaunched one) is told about at once instead of after the scan.
+    private func runningAppsChanged(launched: [String?]) {
+        if !launched.isEmpty, let assessment = hiding as? AssessmentModeHiding, assessment.isConcealing,
+           model.barState != .expandedAll
+        {
+            // A new bundle ID changes the plan by itself. Asking again with an unchanged plan re-lays
+            // out the bar, so only for an app known to have items (a relaunch), not for every helper.
+            let owners = Set(model.items.compactMap(\.key.ownerBundleID)).union(bundleSectionMemory.keys)
+            let relaunched = launched.compactMap { $0 }.filter(owners.contains)
+            if !relaunched.isEmpty {
+                Log.app.notice("app relaunched \(relaunched, privacy: .public): asking the system again")
+                assessment.requestAgainOnNextApply()
+            }
+            applyHiding()
+        }
+        scheduleRescan(after: .seconds(1), scope: .full)
     }
 
     /// `--legacy-collapse` turns rearrangement tracking off, to reproduce the old bug in tests.

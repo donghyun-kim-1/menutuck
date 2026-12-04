@@ -91,7 +91,7 @@ final class AssessmentModeHiding: HidingBackend {
             if wait > 0 {
                 deferred = (state, context)
                 if deferTimer == nil {
-                    deferTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+                    let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
                         MainActor.assumeIsolated {
                             guard let self else { return }
                             self.deferTimer = nil
@@ -101,6 +101,8 @@ final class AssessmentModeHiding: HidingBackend {
                             }
                         }
                     }
+                    RunLoop.main.add(timer, forMode: .common)  // also while a menu is tracked
+                    deferTimer = timer
                 }
                 return
             }
@@ -165,6 +167,12 @@ final class AssessmentModeHiding: HidingBackend {
         deferTimer = nil
         deferred = nil
         session.invalidate()
+        activePlan = nil
+    }
+
+    /// Makes the next `apply` ask the system again even when the plan has not changed. An app
+    /// relaunched within a moment leaves the plan as it was (same bundle ID) but is a new process.
+    func requestAgainOnNextApply() {
         activePlan = nil
     }
 
